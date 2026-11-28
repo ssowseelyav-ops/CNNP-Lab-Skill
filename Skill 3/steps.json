@@ -1,0 +1,204 @@
+{
+  "skill": 3,
+  "title": "Queueing Curve, Little's Law, and Buffer Analysis",
+  "status": "procedure_and_reference_outputs_prepared_not_executed",
+  "network_topology": {
+    "sender": {
+      "interface": "Ethernet",
+      "ip": "192.168.10.2"
+    },
+    "router_sender_side": {
+      "interface": "eth0",
+      "ip": "192.168.10.1"
+    },
+    "router_receiver_side": {
+      "interface": "eth1",
+      "ip": "192.168.20.1"
+    },
+    "receiver": {
+      "interface": "Ethernet",
+      "ip": "192.168.20.2"
+    },
+    "router_forwarding": true
+  },
+  "bottleneck": {
+    "interface": "eth1",
+    "rate": "5mbit",
+    "burst": "32kb",
+    "default_buffer_limit": "64kb",
+    "buffer_limits_for_comparison": [
+      "16kb",
+      "64kb",
+      "256kb"
+    ]
+  },
+  "traffic_tests": [
+    {
+      "offered_rate": "1M",
+      "payload_bytes": 1200,
+      "duration_seconds": 30,
+      "interval_seconds": 1
+    },
+    {
+      "offered_rate": "2M",
+      "payload_bytes": 1200,
+      "duration_seconds": 30,
+      "interval_seconds": 1
+    },
+    {
+      "offered_rate": "4M",
+      "payload_bytes": 1200,
+      "duration_seconds": 30,
+      "interval_seconds": 1
+    },
+    {
+      "offered_rate": "5M",
+      "payload_bytes": 1200,
+      "duration_seconds": 30,
+      "interval_seconds": 1
+    },
+    {
+      "offered_rate": "7M",
+      "payload_bytes": 1200,
+      "duration_seconds": 30,
+      "interval_seconds": 1
+    },
+    {
+      "offered_rate": "10M",
+      "payload_bytes": 1200,
+      "duration_seconds": 30,
+      "interval_seconds": 1
+    }
+  ],
+  "steps": [
+    {
+      "stage": 1,
+      "name": "Install tools",
+      "actions": [
+        "Install Wireshark",
+        "Install iperf3",
+        "Install iproute2",
+        "Verify iperf3 --version and tc -V"
+      ]
+    },
+    {
+      "stage": 2,
+      "name": "Configure network",
+      "actions": [
+        "Connect sender and receiver through Linux router",
+        "Configure the four example IP addresses",
+        "Enable IPv4 forwarding",
+        "Add sender and receiver routes",
+        "Ping receiver from sender"
+      ]
+    },
+    {
+      "stage": 3,
+      "name": "Configure bottleneck",
+      "actions": [
+        "Apply TBF on router eth1 at 5 Mbps with burst 32 KB and limit 64 KB",
+        "Inspect queue statistics using tc -s",
+        "Optionally monitor with watch"
+      ]
+    },
+    {
+      "stage": 4,
+      "name": "Start iPerf3 receiver",
+      "actions": [
+        "Run iperf3 -s on receiver"
+      ]
+    },
+    {
+      "stage": 5,
+      "name": "Generate traffic",
+      "actions": [
+        "Run separate UDP tests at 1, 2, 4, 5, 7, and 10 Mbps",
+        "Use 1200-byte payloads and 30-second tests",
+        "Record received throughput, delay, and packet loss"
+      ]
+    },
+    {
+      "stage": 6,
+      "name": "Capture packets",
+      "actions": [
+        "Capture router eth1 traffic in Wireshark",
+        "Run traffic tests during capture",
+        "Save as Queueing_Little_Law_Buffer_Analysis.pcapng"
+      ]
+    },
+    {
+      "stage": 7,
+      "name": "Analyze queueing curve",
+      "actions": [
+        "Use Wireshark Statistics > I/O Graphs",
+        "Record average delay for each offered rate",
+        "Plot offered traffic against average queueing delay",
+        "Identify the approximate knee where delay rises sharply"
+      ]
+    },
+    {
+      "stage": 8,
+      "name": "Analyze buffers",
+      "actions": [
+        "Inspect tc backlog, drops, overlimits, sent bytes, and packets",
+        "Repeat 10 Mbps test with 16 KB, 64 KB, and 256 KB limits",
+        "Compare backlog, drops, ping RTT, and throughput"
+      ]
+    },
+    {
+      "stage": 9,
+      "name": "Validate Little's Law",
+      "actions": [
+        "Measure admitted packet arrival rate lambda",
+        "Measure baseline and loaded RTT",
+        "Estimate queueing delay W",
+        "Calculate L = lambda x W",
+        "Compare with time-averaged queue occupancy sampled from tc backlog"
+      ]
+    },
+    {
+      "stage": 10,
+      "name": "Cleanup",
+      "actions": [
+        "Save required capture and measured results",
+        "Remove the experiment's root qdisc from eth1 if appropriate"
+      ]
+    }
+  ],
+  "capture_file": "Queueing_Little_Law_Buffer_Analysis.pcapng",
+  "little_law": {
+    "formula": "L = lambda * W",
+    "illustrative_example_only": {
+      "lambda_packets_per_second": 50,
+      "W_seconds": 0.05,
+      "L_packets": 2.5
+    },
+    "note": "Use actual measured values in the final lab record. The example is not an experimental result."
+  },
+  "observation_tables": {
+    "queueing_curve_columns": [
+      "Offered traffic (Mbps)",
+      "Received throughput",
+      "Average delay (ms)",
+      "Packet loss"
+    ],
+    "buffer_analysis_columns": [
+      "Buffer limit",
+      "Maximum observed backlog",
+      "Packet drops",
+      "Ping RTT",
+      "Throughput"
+    ],
+    "little_law_columns": [
+      "Total packets observed",
+      "Observation time",
+      "Arrival rate lambda",
+      "Baseline RTT",
+      "Loaded RTT",
+      "Estimated queueing delay W",
+      "Calculated L",
+      "Measured average queue length"
+    ]
+  },
+  "important_note": "Expected trends and illustrative calculations are references from the supplied handout, not actual machine measurements."
+}

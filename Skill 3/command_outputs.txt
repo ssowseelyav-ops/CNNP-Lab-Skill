@@ -1,0 +1,183 @@
+CNNP – SKILL 3
+QUEUEING CURVE, LITTLE'S LAW, AND BUFFER ANALYSIS
+Command reference and illustrative output formats
+
+IMPORTANT
+This file contains commands and expected/reference output formats based on the
+provided SKILL EXP-3 handout. The experiment has not been executed on the
+student's machine. Do not present illustrative values as measured results.
+Replace example values with actual terminal/Wireshark observations.
+
+1. INSTALL REQUIRED TOOLS (Ubuntu/Linux)
+
+sudo apt update
+sudo apt install -y wireshark iperf3 iproute2
+iperf3 --version
+tc -V
+
+2. ROUTER FORWARDING AND NETWORK CHECKS
+
+sudo sysctl -w net.ipv4.ip_forward=1
+ip addr
+
+Example addressing from the handout:
+Sender:                  192.168.10.2
+Router sender side:      192.168.10.1 (eth0)
+Router receiver side:    192.168.20.1 (eth1)
+Receiver:                192.168.20.2
+
+On sender:
+sudo ip route add 192.168.20.0/24 via 192.168.10.1
+
+On receiver:
+sudo ip route add 192.168.10.0/24 via 192.168.20.1
+
+Connectivity test from sender:
+ping 192.168.20.2
+
+Expected/reference result:
+Replies should be received from 192.168.20.2. Actual packet loss and RTT
+must be recorded from the student's run.
+
+3. CONFIGURE THE 5 Mbps BOTTLENECK ON THE ROUTER
+
+sudo tc qdisc replace dev eth1 root tbf rate 5mbit burst 32kb limit 64kb
+sudo tc -s qdisc show dev eth1
+watch -n 1 'tc -s qdisc show dev eth1'
+
+Expected/reference indicators:
+- Queueing discipline: tbf
+- Configured rate: 5Mbit
+- Backlog and drop counters are displayed by tc -s.
+Exact counters depend on the actual traffic and run.
+
+4. START THE iPERF3 RECEIVER
+
+On receiver:
+iperf3 -s
+
+Expected/reference output format:
+-----------------------------------------------------------
+Server listening on 5201
+-----------------------------------------------------------
+The exact wording may vary by iPerf3 version.
+
+5. GENERATE UDP TRAFFIC FROM SENDER
+
+Run each test separately; allow the network to settle between tests.
+
+iperf3 -c 192.168.20.2 -u -b 1M  -l 1200 -t 30 -i 1
+iperf3 -c 192.168.20.2 -u -b 2M  -l 1200 -t 30 -i 1
+iperf3 -c 192.168.20.2 -u -b 4M  -l 1200 -t 30 -i 1
+iperf3 -c 192.168.20.2 -u -b 5M  -l 1200 -t 30 -i 1
+iperf3 -c 192.168.20.2 -u -b 7M  -l 1200 -t 30 -i 1
+iperf3 -c 192.168.20.2 -u -b 10M -l 1200 -t 30 -i 1
+
+Record for each test:
+Offered traffic | Received throughput | Average delay | Packet loss
+1 Mbps
+2 Mbps
+4 Mbps
+5 Mbps
+7 Mbps
+10 Mbps
+
+Expected trend from the handout:
+At low offered rates, most packets should reach the receiver. As offered traffic
+approaches/exceeds the 5 Mbps bottleneck, queueing delay and packet loss may
+increase, while throughput cannot grow proportionally.
+
+6. WIRESHARK CAPTURE
+
+Capture on the router's outgoing interface (eth1):
+- Open Wireshark.
+- Select eth1.
+- Start capture.
+- Run the iPerf3 traffic tests.
+- Stop capture and save as:
+  Queueing_Little_Law_Buffer_Analysis.pcapng
+
+Useful display filters:
+udp
+icmp
+ip.addr == 192.168.20.2
+udp && ip.addr == 192.168.20.2
+
+7. QUEUEING CURVE / KNEE POINT
+
+In Wireshark:
+Statistics -> I/O Graphs
+Select a suitable time interval and use the UDP display filter.
+Record offered traffic and average queueing delay for each test.
+
+Plot:
+X-axis: Offered traffic (Mbps)
+Y-axis: Average queueing delay (ms)
+
+The knee is the approximate point where delay begins increasing sharply.
+Use actual measurements; do not assume the knee is exactly 5 Mbps.
+
+8. BUFFER ANALYSIS
+
+On router:
+sudo tc -s qdisc show dev eth1
+
+Observe:
+- Sent bytes and packets
+- Dropped packets
+- Overlimits
+- Backlog bytes
+- Backlog packets
+
+Repeat the 10 Mbps test with each buffer limit:
+
+Small buffer:
+sudo tc qdisc replace dev eth1 root tbf rate 5mbit burst 32kb limit 16kb
+
+Medium buffer:
+sudo tc qdisc replace dev eth1 root tbf rate 5mbit burst 32kb limit 64kb
+
+Large buffer:
+sudo tc qdisc replace dev eth1 root tbf rate 5mbit burst 32kb limit 256kb
+
+Compare maximum backlog, packet drops, ping RTT, and receiver throughput.
+A larger buffer may hold more packets before dropping them, but can increase
+waiting time. Record actual observations.
+
+9. LITTLE'S LAW MEASUREMENTS
+
+Measure packet arrival rate (lambda):
+Count UDP packets passing the router during a known time interval.
+Example calculation only:
+500 packets / 10 seconds = 50 packets/second
+
+Measure baseline RTT without heavy traffic:
+ping -c 20 192.168.20.2
+
+Measure loaded RTT while the 10 Mbps UDP test is running:
+ping -c 20 192.168.20.2
+
+Approximate queueing delay:
+W = (loaded RTT - baseline RTT) / 1000
+This approximation assumes the reverse path is not congested.
+
+Little's Law:
+L = lambda x W
+
+Illustrative calculation only:
+lambda = 50 packets/second
+W = 0.05 seconds
+L = 50 x 0.05 = 2.5 packets
+
+For the experiment, estimate average queue occupancy independently by
+periodically sampling tc backlog during the test. Convert backlog bytes to
+packets using the approximate packet size at the queue, then average the
+samples over time. Compare this measured average with L = lambda x W.
+
+10. CLEANUP / RESET
+
+To remove the configured root queue discipline after the experiment:
+sudo tc qdisc del dev eth1 root
+
+Note: This removes the qdisc configured for this experiment on eth1. Do not run
+it if the interface is being used by another required traffic-control setup.
