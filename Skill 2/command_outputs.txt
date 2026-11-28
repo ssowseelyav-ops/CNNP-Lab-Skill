@@ -1,0 +1,153 @@
+CNNP – SKILL 2: THREE-POINT CAPTURE
+====================================
+
+IMPORTANT
+---------
+These are the commands for carrying out the experiment. Run them in Ubuntu.
+The packet capture outputs and measured values must be generated on your own
+system; this file does not invent or claim that the experiment has already run.
+
+STAGE 1 – Install tools
+-----------------------
+sudo apt update
+sudo apt install -y tshark iperf3 mtr-tiny iproute2 wireshark netcat-openbsd
+
+If the Wireshark installation asks whether non-superusers may capture packets,
+choose the option specified by your lab instructor. The commands below use sudo.
+
+STAGE 2 – Create network namespaces and virtual links
+-----------------------------------------------------
+sudo ip netns add host1
+sudo ip netns add router
+sudo ip netns add host2
+
+sudo ip link add veth-h1 type veth peer name veth-r1
+sudo ip link add veth-r2 type veth peer name veth-h2
+
+sudo ip link set veth-h1 netns host1
+sudo ip link set veth-r1 netns router
+sudo ip link set veth-r2 netns router
+sudo ip link set veth-h2 netns host2
+
+Verify namespaces:
+sudo ip netns list
+
+STAGE 3 – Configure IP addresses
+--------------------------------
+# host1
+sudo ip netns exec host1 ip addr add 10.0.1.1/30 dev veth-h1
+sudo ip netns exec host1 ip link set veth-h1 up
+sudo ip netns exec host1 ip link set lo up
+
+# router
+sudo ip netns exec router ip addr add 10.0.1.2/30 dev veth-r1
+sudo ip netns exec router ip addr add 10.0.2.1/30 dev veth-r2
+sudo ip netns exec router ip link set veth-r1 up
+sudo ip netns exec router ip link set veth-r2 up
+sudo ip netns exec router ip link set lo up
+
+# host2
+sudo ip netns exec host2 ip addr add 10.0.2.2/30 dev veth-h2
+sudo ip netns exec host2 ip link set veth-h2 up
+sudo ip netns exec host2 ip link set lo up
+
+STAGE 4 – Enable IPv4 forwarding and add routes
+------------------------------------------------
+sudo ip netns exec router sysctl -w net.ipv4.ip_forward=1
+sudo ip netns exec host1 ip route add 10.0.2.0/30 via 10.0.1.2
+sudo ip netns exec host2 ip route add 10.0.1.0/30 via 10.0.2.1
+
+STAGE 5 – Test connectivity
+---------------------------
+sudo ip netns exec host1 ping -c 3 10.0.2.2
+
+Expected connectivity check: 3 packets transmitted, 3 received, 0% packet loss.
+This is an expected target from the lab handout, not a recorded result.
+
+STAGE 6 – Add network delay and packet loss
+--------------------------------------------
+sudo ip netns exec router tc qdisc add dev veth-r2 root netem delay 20ms loss 1%
+
+Verify:
+sudo ip netns exec router tc qdisc show dev veth-r2
+
+Expected configuration should show netem with 20ms delay and 1% loss.
+The configured loss is probabilistic, so a short ping test may not show exactly
+1% observed packet loss.
+
+STAGE 7 – Open capture terminals
+--------------------------------
+Open three Ubuntu terminals for the packet captures, plus another terminal
+for the receiving netcat process and another terminal for the sending client
+(if needed). Keep the capture processes running while sending test traffic.
+
+STAGE 8 – Start the three packet captures
+-----------------------------------------
+Terminal 1 – capture at host1:
+sudo ip netns exec host1 tshark -i veth-h1 -w /tmp/cap1.pcap
+
+Terminal 2 – capture at router:
+sudo ip netns exec router tshark -i veth-r1 -w /tmp/cap2.pcap
+
+Terminal 3 – capture at host2:
+sudo ip netns exec host2 tshark -i veth-h2 -w /tmp/cap3.pcap
+
+Leave all three captures running. Stop them with Ctrl+C after sending messages.
+
+STAGE 9 – Receive and send a test message
+----------------------------------------
+Terminal 4 – start the receiver in host2:
+sudo ip netns exec host2 nc -l 1234
+
+Terminal 5 – connect from host1:
+sudo ip netns exec host1 nc 10.0.2.2 1234
+
+Type test messages in the client terminal, for example:
+Hello from host1!
+Computer Networks Lab
+Three Point Capture Experiment
+Message traveling through router
+
+The receiver terminal should display the text sent by the client. Use Ctrl+C
+to stop the netcat processes when finished.
+
+STAGE 10 – Stop captures and set file permissions
+-------------------------------------------------
+Stop each tshark capture with Ctrl+C, then run:
+sudo chmod 644 /tmp/cap1.pcap /tmp/cap2.pcap /tmp/cap3.pcap
+
+STAGE 11 – Inspect TTL values in each capture
+----------------------------------------------
+tshark -r /tmp/cap1.pcap -T fields -e ip.ttl -Y "ip" 2>/dev/null | sort | uniq -c
+tshark -r /tmp/cap2.pcap -T fields -e ip.ttl -Y "ip" 2>/dev/null | sort | uniq -c
+tshark -r /tmp/cap3.pcap -T fields -e ip.ttl -Y "ip" 2>/dev/null | sort | uniq -c
+
+The lab handout gives expected TTL values of 64 at cap1, 64 at cap2 and 63
+at cap3 for the relevant traffic. Actual values depend on the packets captured
+and the network stack; record what your own captures show.
+
+STAGE 12 – Extract the test message from the router capture
+-----------------------------------------------------------
+tshark -r /tmp/cap2.pcap -Y "tcp.port == 1234" -T fields -e data.text 2>/dev/null
+
+If the payload is dissected as expected, the sent message text should be
+visible. If the field is empty, inspect the TCP stream with:
+tshark -r /tmp/cap2.pcap -q -z follow,tcp,ascii,0
+
+STAGE 13 – Optional capture inspection
+--------------------------------------
+List capture files:
+ls -lh /tmp/cap1.pcap /tmp/cap2.pcap /tmp/cap3.pcap
+
+Read a capture summary:
+capinfos /tmp/cap1.pcap /tmp/cap2.pcap /tmp/cap3.pcap
+
+CLEANUP – Remove the temporary network setup
+--------------------------------------------
+Run after completing the experiment:
+sudo ip netns del host1
+sudo ip netns del router
+sudo ip netns del host2
+
+This removes the namespaces and their virtual interfaces. Keep or copy the
+.pcap files first if you need them for later analysis.

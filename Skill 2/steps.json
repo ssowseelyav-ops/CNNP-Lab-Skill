@@ -1,0 +1,183 @@
+{
+  "skill": "CNNP Skill 2 \u2013 Three-Point Capture",
+  "objective": "Capture and inspect packets at host1, router, and host2 to understand packet flow across a routed network path.",
+  "environment": "Ubuntu Linux with sudo privileges",
+  "topology": {
+    "nodes": [
+      "host1",
+      "router",
+      "host2"
+    ],
+    "links": [
+      {
+        "endpoints": [
+          "host1",
+          "router"
+        ],
+        "interfaces": [
+          "veth-h1",
+          "veth-r1"
+        ],
+        "subnet": "10.0.1.0/30"
+      },
+      {
+        "endpoints": [
+          "router",
+          "host2"
+        ],
+        "interfaces": [
+          "veth-r2",
+          "veth-h2"
+        ],
+        "subnet": "10.0.2.0/30"
+      }
+    ],
+    "addresses": {
+      "host1": "10.0.1.1/30",
+      "router_veth_r1": "10.0.1.2/30",
+      "router_veth_r2": "10.0.2.1/30",
+      "host2": "10.0.2.2/30"
+    }
+  },
+  "steps": [
+    {
+      "stage": 1,
+      "name": "Install tools",
+      "commands": [
+        "sudo apt update",
+        "sudo apt install -y tshark iperf3 mtr-tiny iproute2 wireshark netcat-openbsd"
+      ]
+    },
+    {
+      "stage": 2,
+      "name": "Create namespaces and virtual Ethernet links",
+      "commands": [
+        "sudo ip netns add host1",
+        "sudo ip netns add router",
+        "sudo ip netns add host2",
+        "Create veth-h1/veth-r1 and veth-r2/veth-h2 pairs and move each interface into its namespace."
+      ]
+    },
+    {
+      "stage": 3,
+      "name": "Configure interface addresses",
+      "commands": [
+        "Assign 10.0.1.1/30 to host1:veth-h1",
+        "Assign 10.0.1.2/30 and 10.0.2.1/30 to router interfaces",
+        "Assign 10.0.2.2/30 to host2:veth-h2",
+        "Bring all interfaces and loopback interfaces up."
+      ]
+    },
+    {
+      "stage": 4,
+      "name": "Enable routing",
+      "commands": [
+        "Enable net.ipv4.ip_forward in router",
+        "Add routes between 10.0.1.0/30 and 10.0.2.0/30 through the router."
+      ]
+    },
+    {
+      "stage": 5,
+      "name": "Verify connectivity",
+      "commands": [
+        "sudo ip netns exec host1 ping -c 3 10.0.2.2"
+      ],
+      "expected": "The lab handout expects 3 packets transmitted and 3 received with 0% packet loss."
+    },
+    {
+      "stage": 6,
+      "name": "Apply network impairment",
+      "commands": [
+        "sudo ip netns exec router tc qdisc add dev veth-r2 root netem delay 20ms loss 1%",
+        "sudo ip netns exec router tc qdisc show dev veth-r2"
+      ],
+      "expected": "The qdisc display should indicate netem with 20ms delay and 1% configured loss."
+    },
+    {
+      "stage": 7,
+      "name": "Start three simultaneous packet captures",
+      "captures": [
+        {
+          "point": "host1",
+          "command": "sudo ip netns exec host1 tshark -i veth-h1 -w /tmp/cap1.pcap"
+        },
+        {
+          "point": "router",
+          "command": "sudo ip netns exec router tshark -i veth-r1 -w /tmp/cap2.pcap"
+        },
+        {
+          "point": "host2",
+          "command": "sudo ip netns exec host2 tshark -i veth-h2 -w /tmp/cap3.pcap"
+        }
+      ]
+    },
+    {
+      "stage": 8,
+      "name": "Send test data through the network",
+      "commands": [
+        "Receiver: sudo ip netns exec host2 nc -l 1234",
+        "Client: sudo ip netns exec host1 nc 10.0.2.2 1234"
+      ],
+      "test_messages": [
+        "Hello from host1!",
+        "Computer Networks Lab",
+        "Three Point Capture Experiment",
+        "Message traveling through router"
+      ]
+    },
+    {
+      "stage": 9,
+      "name": "Stop captures and set permissions",
+      "commands": [
+        "Stop each tshark process with Ctrl+C",
+        "sudo chmod 644 /tmp/cap1.pcap /tmp/cap2.pcap /tmp/cap3.pcap"
+      ]
+    },
+    {
+      "stage": 10,
+      "name": "Compare TTL values",
+      "commands": [
+        "tshark -r /tmp/cap1.pcap -T fields -e ip.ttl -Y \"ip\" 2>/dev/null | sort | uniq -c",
+        "tshark -r /tmp/cap2.pcap -T fields -e ip.ttl -Y \"ip\" 2>/dev/null | sort | uniq -c",
+        "tshark -r /tmp/cap3.pcap -T fields -e ip.ttl -Y \"ip\" 2>/dev/null | sort | uniq -c"
+      ],
+      "handout_expected_ttl": {
+        "cap1": 64,
+        "cap2": 64,
+        "cap3": 63
+      },
+      "note": "Record the actual values from the user's own captures; expected values are not guaranteed for every packet."
+    },
+    {
+      "stage": 11,
+      "name": "Extract application payload",
+      "commands": [
+        "tshark -r /tmp/cap2.pcap -Y \"tcp.port == 1234\" -T fields -e data.text 2>/dev/null"
+      ],
+      "fallback": "tshark -r /tmp/cap2.pcap -q -z follow,tcp,ascii,0"
+    },
+    {
+      "stage": 12,
+      "name": "Inspect capture files",
+      "commands": [
+        "ls -lh /tmp/cap1.pcap /tmp/cap2.pcap /tmp/cap3.pcap",
+        "capinfos /tmp/cap1.pcap /tmp/cap2.pcap /tmp/cap3.pcap"
+      ]
+    },
+    {
+      "stage": 13,
+      "name": "Cleanup",
+      "commands": [
+        "sudo ip netns del host1",
+        "sudo ip netns del router",
+        "sudo ip netns del host2"
+      ]
+    }
+  ],
+  "artifacts": [
+    "/tmp/cap1.pcap",
+    "/tmp/cap2.pcap",
+    "/tmp/cap3.pcap"
+  ],
+  "status": "Procedure prepared; experiment outputs must be collected by running the commands. No execution results are claimed in this file."
+}
