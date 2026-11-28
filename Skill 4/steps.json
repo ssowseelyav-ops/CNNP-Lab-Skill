@@ -1,0 +1,83 @@
+{
+  "skill": "CNNP Skill 4 \u2013 Percentiles, Bandwidth-Delay Product (BDP), and Buffer Analysis",
+  "objective": "Establish network performance baselines, introduce network impairments, and analyze latency percentiles to identify misleading performance measurements.",
+  "source_scope": "Based on the supplied two-page Skill 4 handout. The handout describes the initial network connection, iPerf3 server, Wireshark capture, and baseline RTT collection.",
+  "setup": {
+    "computer_1": "Server + Wireshark",
+    "computer_2": "Client",
+    "connection": "Both computers connect to the same Wi-Fi network.",
+    "example_addresses": {
+      "computer_1": "192.168.1.10",
+      "computer_2": "192.168.1.20"
+    },
+    "note": "Replace example addresses with actual addresses on the local network."
+  },
+  "steps": [
+    {
+      "step": 1,
+      "name": "Establish network connection",
+      "commands": [
+        "ipconfig getifaddr en0",
+        "networksetup -listallhardwareports"
+      ],
+      "instructions": [
+        "Connect both computers to the same Wi-Fi network.",
+        "If en0 does not return an address, identify the Wi-Fi interface using networksetup -listallhardwareports."
+      ]
+    },
+    {
+      "step": 2,
+      "name": "Start iPerf3 server",
+      "computer": "Computer 1",
+      "commands": [
+        "iperf3 -s"
+      ],
+      "expected_status": "Server listening on 5201",
+      "instruction": "Keep the Terminal window open."
+    },
+    {
+      "step": 3,
+      "name": "Start Wireshark capture",
+      "computer": "Computer 1",
+      "instructions": [
+        "Open Wireshark.",
+        "Select the active Wi-Fi interface.",
+        "Double-click the interface to start capturing."
+      ],
+      "display_filter": "icmp or tcp.port == 5201 or udp.port == 5201"
+    },
+    {
+      "step": 4,
+      "name": "Measure baseline latency",
+      "computer": "Computer 1",
+      "command_template": "ping -c 200 -i 0.2 192.168.1.20",
+      "instruction": "Replace 192.168.1.20 with Computer 2's actual IP address. Sends 200 ping packets."
+    },
+    {
+      "step": 5,
+      "name": "Save RTT measurements",
+      "command_template": "ping -c 200 -i 0.2 192.168.1.20 | sed -n 's/.*time[=<]\\([0-9.]*\\) ms.*/\\1/p' > baseline_rtt_ms.csv",
+      "output_file": "baseline_rtt_ms.csv",
+      "description": "Contains measured RTT values in milliseconds."
+    },
+    {
+      "step": 6,
+      "name": "Inspect ICMP packets",
+      "display_filter": "icmp",
+      "observe": [
+        "ICMP Echo Request packets",
+        "ICMP Echo Reply packets",
+        "Time difference between requests and replies"
+      ]
+    }
+  ],
+  "output_file": "baseline_rtt_ms.csv",
+  "not_covered_in_supplied_handout": [
+    "Client-side iPerf3 command",
+    "Network impairment commands",
+    "Latency percentile calculation procedure",
+    "BDP calculation procedure",
+    "Buffer analysis procedure"
+  ],
+  "status": "Procedure prepared; actual RTT measurements must be collected by running the commands."
+}

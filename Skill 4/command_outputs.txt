@@ -1,0 +1,58 @@
+CNNP – SKILL 4: PERCENTILES, BDP, AND BUFFER ANALYSIS
+======================================================
+
+The commands below follow the supplied Skill 4 handout. The handout covers
+network setup, iPerf3 server startup, Wireshark capture, and baseline RTT
+measurement. It does not provide the later impairment, percentile, BDP, or
+buffer-analysis commands, so those are not invented here.
+
+STEP 1 – Establish the network connection
+Connect both computers to the same Wi-Fi network.
+
+Computer 1 – display the IP address:
+ipconfig getifaddr en0
+
+If en0 does not return an address:
+networksetup -listallhardwareports
+
+Identify the Wi-Fi device and use its interface name with ipconfig getifaddr.
+
+STEP 2 – Start the iPerf3 server (Computer 1)
+iperf3 -s
+
+Expected status shown in the handout:
+Server listening on 5201
+
+Keep this Terminal window open.
+
+STEP 3 – Start Wireshark packet capture
+Open Wireshark, select the active Wi-Fi interface, double-click it to start
+capturing, and keep Wireshark running.
+
+Display filter:
+icmp or tcp.port == 5201 or udp.port == 5201
+
+STEP 4 – Measure baseline network latency (Computer 1)
+Replace 192.168.1.20 with Computer 2's actual IP address:
+ping -c 200 -i 0.2 192.168.1.20
+
+This sends 200 ping packets.
+
+STEP 5 – Save individual RTT measurements
+Replace the example address with Computer 2's actual IP address:
+ping -c 200 -i 0.2 192.168.1.20 | sed -n 's/.*time[=<]\([0-9.]*\) ms.*/\1/p' > baseline_rtt_ms.csv
+
+The file baseline_rtt_ms.csv contains the measured RTT values in milliseconds.
+
+STEP 6 – Inspect ICMP packets in Wireshark
+Display filter:
+icmp
+
+Observe ICMP Echo Request packets, ICMP Echo Reply packets, and the time
+difference between requests and replies.
+
+NOTE
+The IP addresses 192.168.1.10 and 192.168.1.20 are examples in the handout.
+Use the actual IP addresses assigned to your computers. The supplied handout
+does not show a client-side iPerf3 command or detailed later procedures for
+percentile, BDP, and buffer analysis.
